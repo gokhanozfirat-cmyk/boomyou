@@ -491,3 +491,30 @@ $$;
 --    with search_path = public only, digest() is not found.
 -- ============================================================
 alter function public.check_vault_code_guarded(text) set search_path = public, extensions;
+
+-- ============================================================
+-- 9. Policies that exist only in production (created outside migrations)
+-- ============================================================
+-- Anyone (even anon) could upload anywhere in chat_attachments, including
+-- into another user's folder. "chat_attachments: owner insert" already lets
+-- users upload into their own folder, which is what the app does.
+drop policy if exists "allow_upload 5i2qmh_0" on storage.objects;
+
+-- Vault-based message insert did not check sender_id, so a vault member
+-- could post as the other party (and pass the attachment check above).
+drop policy if exists "messages_insert" on public.messages;
+create policy "messages_insert"
+  on public.messages for insert
+  to authenticated
+  with check (
+    auth.uid() = sender_id
+    and (sender_vault_id is null or public.caller_can_access_vault(sender_vault_id))
+    and exists (
+      select 1 from public.conversations c
+      where c.id = messages.conversation_id
+        and (
+          public.caller_can_access_vault(c.initiator_vault_id)
+          or public.caller_can_access_vault(c.participant_vault_id)
+        )
+    )
+  );
