@@ -113,15 +113,20 @@ Deno.serve(async (req) => {
     );
   }
 
-  const conversationId = body.conversation_id as string | undefined;
-  const senderId = body.sender_id as string | undefined;
+  const messageId =
+    typeof body.message_id === "string" && body.message_id.trim().length > 0
+      ? body.message_id.trim()
+      : null;
+  let conversationId =
+    typeof body.conversation_id === "string" ? body.conversation_id.trim() : "";
+  let senderId: string = "";
   const senderVaultIdRaw = body.sender_vault_id;
-  const senderVaultId =
+  let senderVaultId: string | null =
     typeof senderVaultIdRaw === "string" && senderVaultIdRaw.trim().length > 0
       ? senderVaultIdRaw.trim()
       : null;
 
-  if (!conversationId || !senderId) {
+  if (!conversationId && !messageId) {
     return new Response(
       JSON.stringify({ ok: false, error: "missing_fields" }),
       {
@@ -153,6 +158,73 @@ Deno.serve(async (req) => {
   }
 
   const supabase = createClient(supabaseUrl, supabaseKey);
+
+  const jsonResponse = (status: number, payload: Record<string, unknown>) =>
+    new Response(JSON.stringify(payload), {
+      status,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+
+  // ---- Who is sending? Never trust sender_id from the request body. ----
+  // a) message_id given (DB trigger): sender and conversation come from the
+  //    stored message, which must be fresh. Works with any caller key, so a
+  //    caller can at most re-announce a real message from the last 2 minutes.
+  // b) otherwise (app): the caller's JWT decides the sender, who must belong
+  //    to the conversation and have just sent a message there.
+  const FRESH_WINDOW_MS = 2 * 60 * 1000;
+  const freshSince = new Date(Date.now() - FRESH_WINDOW_MS).toISOString();
+
+  if (messageId) {
+    const { data: msg } = await supabase
+      .from("messages")
+      .select("conversation_id, sender_id, sender_vault_id, created_at")
+      .eq("id", messageId)
+      .maybeSingle();
+
+    const createdMs = msg?.created_at ? Date.parse(msg.created_at) : NaN;
+    if (!msg || !Number.isFinite(createdMs) || createdMs < Date.now() - FRESH_WINDOW_MS) {
+      return jsonResponse(403, { ok: false, error: "message_not_eligible" });
+    }
+    conversationId = msg.conversation_id;
+    senderId = msg.sender_id;
+    senderVaultId = msg.sender_vault_id ?? null;
+  } else {
+    const authHeader = req.headers.get("Authorization") ?? "";
+    const accessToken = authHeader.replace(/^Bearer\s+/i, "").trim();
+    const { data: userData } = accessToken
+      ? await supabase.auth.getUser(accessToken)
+      : { data: null };
+    const callerId = userData?.user?.id;
+    if (!callerId) {
+      return jsonResponse(401, { ok: false, error: "not_authenticated" });
+    }
+    senderId = callerId;
+
+    const { data: recent } = await supabase
+      .from("messages")
+      .select("id, sender_vault_id")
+      .eq("conversation_id", conversationId)
+      .eq("sender_id", callerId)
+      .gte("created_at", freshSince)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    if (!recent) {
+      return jsonResponse(403, { ok: false, error: "no_recent_message" });
+    }
+    senderVaultId = recent.sender_vault_id ?? senderVaultId;
+  }
+
+  // One push per conversation+sender per 5 seconds. The DB trigger and the
+  // app both call this function for every message; this keeps it to one.
+  const { data: claimed, error: claimErr } = await supabase.rpc(
+    "claim_push_slot",
+    { p_conversation: conversationId, p_sender: senderId },
+  );
+  if (!claimErr && claimed === false) {
+    return jsonResponse(200, { ok: true, sent: 0, reason: "throttled" });
+  }
 
   // Find the conversation to get the recipient
   const { data: conv, error: convErr } = await supabase

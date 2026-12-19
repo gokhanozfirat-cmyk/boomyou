@@ -21,13 +21,24 @@ Deno.serve(async (req) => {
     );
   }
 
-  const path = body.path as string | undefined;
-  const conversationId = body.conversation_id as string | undefined;
-  const viewerVaultIdRaw = body.viewer_vault_id as string | undefined;
-  const viewerVaultId = (viewerVaultIdRaw ?? "").trim();
-  const expiresIn = (body.expires_in as number) || 900;
+  const path = typeof body.path === "string" ? body.path.trim() : "";
+  const conversationId =
+    typeof body.conversation_id === "string" ? body.conversation_id.trim() : "";
+  const viewerVaultId =
+    typeof body.viewer_vault_id === "string" ? body.viewer_vault_id.trim() : "";
+  const requestedExpiry = Number(body.expires_in);
+  const expiresIn = Number.isFinite(requestedExpiry)
+    ? Math.min(Math.max(Math.floor(requestedExpiry), 60), 3600)
+    : 900;
 
-  if (!path || !conversationId) {
+  if (
+    !path ||
+    !conversationId ||
+    path.length > 512 ||
+    path.startsWith("/") ||
+    path.includes("..") ||
+    !path.includes("/")
+  ) {
     return new Response(
       JSON.stringify({ error: "missing_fields" }),
       { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
@@ -108,6 +119,21 @@ Deno.serve(async (req) => {
   }
 
   if (!conv || (!isConversationUser && !hasConversationVaultAccess)) {
+    return new Response(
+      JSON.stringify({ error: "forbidden" }),
+      { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+    );
+  }
+
+  // The file must be the caller's own, or one its uploader actually sent in
+  // this conversation. Without this check any conversation member could sign
+  // any object in the bucket.
+  const { data: readable, error: readableError } = await adminClient.rpc(
+    "chat_attachment_readable_for",
+    { p_user: userId, p_object: path, p_conversation: conversationId },
+  );
+
+  if (readableError || readable !== true) {
     return new Response(
       JSON.stringify({ error: "forbidden" }),
       { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } }
