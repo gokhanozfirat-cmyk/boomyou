@@ -485,3 +485,9 @@ exception
     return NEW;
 end;
 $$;
+
+-- ============================================================
+-- 8. check_vault_code_guarded: pgcrypto lives in "extensions" on Supabase;
+--    with search_path = public only, digest() is not found.
+-- ============================================================
+alter function public.check_vault_code_guarded(text) set search_path = public, extensions;
