@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_web_plugins/url_strategy.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'core/router.dart';
@@ -11,6 +12,10 @@ import 'services/vault_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // Web: keep routing in memory so the address bar never shows vault or
+  // conversation ids (it stays at the site root, history gets no entries).
+  if (kIsWeb) setUrlStrategy(null);
 
   // Lock to portrait orientation
   await SystemChrome.setPreferredOrientations([

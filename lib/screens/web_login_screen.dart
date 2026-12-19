@@ -1,178 +1,115 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
-import 'package:google_fonts/google_fonts.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import '../core/supabase_client.dart';
-import '../core/theme.dart';
 import '../services/vault_service.dart';
 
-/// Web-only entry point: rumus + code login straight into the vault.
-/// No game, no idle lock. The last opened vault is remembered in this browser
-/// so a reload goes straight back to the conversation list.
-class WebLoginScreen extends StatefulWidget {
-  final bool autoResume;
-  const WebLoginScreen({super.key, this.autoResume = false});
+/// True only after a successful login in this page load. A reload resets it,
+/// so every refresh lands back on the blank login page. Nothing is stored.
+bool webSessionUnlocked = false;
 
-  static const String lastVaultKey = 'web_last_vault_id';
+/// Web-only entry point: a blank white page with two unlabeled, masked boxes.
+/// Top box = 6-digit code, bottom box = rumus. Enter in either box submits.
+class WebLoginScreen extends StatefulWidget {
+  const WebLoginScreen({super.key});
 
   @override
   State<WebLoginScreen> createState() => _WebLoginScreenState();
 }
 
 class _WebLoginScreenState extends State<WebLoginScreen> {
-  final TextEditingController _rumusController = TextEditingController();
   final TextEditingController _codeController = TextEditingController();
+  final TextEditingController _rumusController = TextEditingController();
+  final FocusNode _codeFocus = FocusNode();
+  final FocusNode _rumusFocus = FocusNode();
   final VaultService _vaultService = VaultService();
-  bool _isLoading = false;
-  bool _checkingSaved = true;
-  String? _errorMessage;
+  bool _busy = false;
 
   @override
   void initState() {
     super.initState();
-    _resumeOrClear();
+    webSessionUnlocked = false;
   }
 
   @override
   void dispose() {
-    _rumusController.dispose();
     _codeController.dispose();
+    _rumusController.dispose();
+    _codeFocus.dispose();
+    _rumusFocus.dispose();
     super.dispose();
   }
 
-  Future<void> _resumeOrClear() async {
-    final prefs = await SharedPreferences.getInstance();
-    if (!widget.autoResume) {
-      // Reached via the lock button: forget the remembered vault.
-      await prefs.remove(WebLoginScreen.lastVaultKey);
-      if (mounted) setState(() => _checkingSaved = false);
-      return;
-    }
-    final saved = prefs.getString(WebLoginScreen.lastVaultKey);
-    if (saved != null && saved.isNotEmpty) {
-      try {
-        final ok = await supabase
-            .rpc('caller_can_access_vault', params: {'p_vault': saved});
-        if (ok == true && mounted) {
-          context.go('/vault/$saved');
-          return;
-        }
-      } catch (_) {}
-      await prefs.remove(WebLoginScreen.lastVaultKey);
-    }
-    if (mounted) setState(() => _checkingSaved = false);
+  void _reset() {
+    _codeController.clear();
+    _rumusController.clear();
+    _codeFocus.requestFocus();
   }
 
-  Future<void> _onLogin() async {
-    final rumus = _rumusController.text.trim().toLowerCase();
+  Future<void> _submit() async {
+    if (_busy) return;
     final code = _codeController.text.trim();
-    if (rumus.isEmpty || code.length != 6) {
-      setState(() => _errorMessage = 'Rumus ve 6 haneli şifreyi gir.');
+    final rumus = _rumusController.text.trim().toLowerCase();
+    if (!RegExp(r'^\d{6}$').hasMatch(code) || rumus.isEmpty) {
+      _reset();
       return;
     }
-    setState(() {
-      _isLoading = true;
-      _errorMessage = null;
-    });
+    _busy = true;
     try {
       final vaultId = await _vaultService.loginToExistingVault(rumus, code);
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(WebLoginScreen.lastVaultKey, vaultId);
       if (!mounted) return;
+      webSessionUnlocked = true;
       context.go('/vault/$vaultId');
     } catch (_) {
-      if (!mounted) return;
-      setState(() {
-        _isLoading = false;
-        _errorMessage = 'Rumus veya şifre yanlış.';
-      });
+      if (mounted) _reset();
+    } finally {
+      _busy = false;
     }
+  }
+
+  Widget _box(TextEditingController c, FocusNode f, {bool autofocus = false}) {
+    const border = OutlineInputBorder(
+      borderSide: BorderSide(color: Color(0xFFDDDDDD)),
+      borderRadius: BorderRadius.all(Radius.circular(4)),
+    );
+    return TextField(
+      controller: c,
+      focusNode: f,
+      autofocus: autofocus,
+      obscureText: true,
+      obscuringCharacter: '*',
+      enableSuggestions: false,
+      autocorrect: false,
+      autofillHints: null,
+      cursorColor: Colors.black54,
+      style: const TextStyle(color: Colors.black87, fontSize: 16),
+      decoration: const InputDecoration(
+        filled: true,
+        fillColor: Colors.white,
+        isDense: true,
+        contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+        border: border,
+        enabledBorder: border,
+        focusedBorder: border,
+      ),
+      onSubmitted: (_) => _submit(),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: kBackground,
+      backgroundColor: Colors.white,
       body: Center(
-        child: _checkingSaved
-            ? const CircularProgressIndicator(color: kAccentGreen)
-            : ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 360),
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text(
-                        'Oturum Aç',
-                        textAlign: TextAlign.center,
-                        style: GoogleFonts.orbitron(
-                          color: kTextPrimary,
-                          fontSize: 22,
-                        ),
-                      ),
-                      const SizedBox(height: 24),
-                      TextField(
-                        controller: _rumusController,
-                        autofocus: true,
-                        style: GoogleFonts.orbitron(color: kTextPrimary),
-                        decoration: const InputDecoration(hintText: 'Rumus'),
-                        textInputAction: TextInputAction.next,
-                      ),
-                      const SizedBox(height: 12),
-                      TextField(
-                        controller: _codeController,
-                        obscureText: true,
-                        keyboardType: TextInputType.number,
-                        inputFormatters: [
-                          FilteringTextInputFormatter.digitsOnly,
-                          LengthLimitingTextInputFormatter(6),
-                        ],
-                        style: GoogleFonts.orbitron(
-                          color: kTextPrimary,
-                          letterSpacing: 8,
-                        ),
-                        decoration:
-                            const InputDecoration(hintText: 'Şifre (6 hane)'),
-                        textInputAction: TextInputAction.done,
-                        onSubmitted: (_) => _isLoading ? null : _onLogin(),
-                      ),
-                      if (_errorMessage != null) ...[
-                        const SizedBox(height: 12),
-                        Text(
-                          _errorMessage!,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(color: Colors.redAccent),
-                        ),
-                      ],
-                      const SizedBox(height: 20),
-                      ElevatedButton(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: kAccentGreen,
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                        ),
-                        onPressed: _isLoading ? null : _onLogin,
-                        child: _isLoading
-                            ? const SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: kTextPrimary,
-                                ),
-                              )
-                            : Text(
-                                'Giriş',
-                                style:
-                                    GoogleFonts.orbitron(color: kTextPrimary),
-                              ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
+        child: SizedBox(
+          width: 240,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _box(_codeController, _codeFocus, autofocus: true),
+              const SizedBox(height: 12),
+              _box(_rumusController, _rumusFocus),
+            ],
+          ),
+        ),
       ),
     );
   }

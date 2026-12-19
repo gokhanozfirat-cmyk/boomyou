@@ -10,22 +10,25 @@ import '../screens/web_login_screen.dart';
 
 final appRouter = GoRouter(
   // On web this is a messages-only client: no game, no setup screen.
-  initialLocation: kIsWeb ? '/web-login?auto=1' : '/game',
+  initialLocation: kIsWeb ? '/web-login' : '/game',
   observers: [appRouteObserver],
   redirect: (context, state) {
     if (!kIsWeb) return null;
     final path = state.uri.path;
+    if (path == '/web-login') return null;
+    // Lock button, setup screen, or any page without a login in this page
+    // load (e.g. after a refresh) goes back to the blank login page.
     if (path == '/game' || path.startsWith('/vault-setup')) {
+      webSessionUnlocked = false;
       return '/web-login';
     }
+    if (!webSessionUnlocked) return '/web-login';
     return null;
   },
   routes: [
     GoRoute(
       path: '/web-login',
-      builder: (context, state) => WebLoginScreen(
-        autoResume: state.uri.queryParameters['auto'] == '1',
-      ),
+      builder: (context, state) => const WebLoginScreen(),
     ),
     GoRoute(
       path: '/game',
