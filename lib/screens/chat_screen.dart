@@ -1596,7 +1596,7 @@ class _MessageBubble extends StatelessWidget {
         decoration: BoxDecoration(
           color: isSelected
               ? kAccentGreen.withAlpha(80)
-              : (isMe ? kAccentRed.withAlpha(200) : kBombBody),
+              : (isMe ? kMyBubble : kBombBody),
           borderRadius: BorderRadius.only(
             topLeft: const Radius.circular(14),
             topRight: const Radius.circular(14),

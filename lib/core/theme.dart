@@ -1,23 +1,29 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-const Color kBackground = Color(0xFF0A0A0F);
-const Color kAccentRed = Color(0xFFFF3B3B);
-const Color kAccentGreen = Color(0xFF00FF87);
-const Color kBombBody = Color(0xFF1A1A2E);
-const Color kBombBorder = Color(0xFF2A2A4E);
-const Color kTextPrimary = Color(0xFFFFFFFF);
-const Color kTextSecondary = Color(0xFF8A8A9A);
+// Web (diger.edgebrief.com) uses a calm light palette: soft off-white,
+// dark-gray text, muted blue-gray accent instead of neon red. Mobile keeps
+// the original dark theme. kIsWeb is a compile-time const, so these stay const.
+const Color kBackground = kIsWeb ? Color(0xFFF2F1ED) : Color(0xFF0A0A0F);
+const Color kAccentRed = kIsWeb ? Color(0xFF6E8CAB) : Color(0xFFFF3B3B);
+const Color kAccentGreen = kIsWeb ? Color(0xFF6F9E84) : Color(0xFF00FF87);
+const Color kBombBody = kIsWeb ? Color(0xFFFAF9F6) : Color(0xFF1A1A2E);
+const Color kBombBorder = kIsWeb ? Color(0xFFDAD7CF) : Color(0xFF2A2A4E);
+const Color kTextPrimary = kIsWeb ? Color(0xFF2A2A2E) : Color(0xFFFFFFFF);
+const Color kTextSecondary = kIsWeb ? Color(0xFF7A7A82) : Color(0xFF8A8A9A);
 const Color kHeartActive = Color(0xFFFF3B3B);
 const Color kHeartInactive = Color(0xFF3A2A2A);
-const Color kButtonBg = Color(0xFF1E1E30);
-const Color kInputBg = Color(0xFF12121E);
+const Color kButtonBg = kIsWeb ? Color(0xFFE6E4DE) : Color(0xFF1E1E30);
+const Color kInputBg = kIsWeb ? Color(0xFFFBFAF8) : Color(0xFF12121E);
+// Background of the user's own chat bubbles.
+const Color kMyBubble = kIsWeb ? Color(0xFFDCE4EC) : Color(0xC8FF3B3B);
 
 ThemeData buildAppTheme() {
   return ThemeData(
-    brightness: Brightness.dark,
+    brightness: kIsWeb ? Brightness.light : Brightness.dark,
     scaffoldBackgroundColor: kBackground,
-    colorScheme: const ColorScheme.dark(
+    colorScheme: (kIsWeb ? const ColorScheme.light() : const ColorScheme.dark()).copyWith(
       primary: kAccentRed,
       secondary: kAccentGreen,
       surface: kBombBody,

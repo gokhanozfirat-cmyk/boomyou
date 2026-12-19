@@ -83,7 +83,7 @@ class _WebLoginScreenState extends State<WebLoginScreen> {
       style: const TextStyle(color: Colors.black87, fontSize: 16),
       decoration: const InputDecoration(
         filled: true,
-        fillColor: Colors.white,
+        fillColor: Color(0xFFFBFAF8),
         isDense: true,
         contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 12),
         border: border,
@@ -97,7 +97,7 @@ class _WebLoginScreenState extends State<WebLoginScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: const Color(0xFFF2F1ED),
       body: Center(
         child: SizedBox(
           width: 240,
