@@ -572,7 +572,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         ),
       );
     } finally {
-      if (mounted) setState(() => _isSending = false);
+      if (mounted) {
+        setState(() => _isSending = false);
+        // Web: keep the cursor in the message box after sending.
+        if (kIsWeb && !_isConversationClosed) _messageFocus.requestFocus();
+      }
     }
   }
 
@@ -1487,6 +1491,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               onSubmitted: (_) {
                 if (!_isConversationClosed) _sendMessage();
               },
+              // Web: don't drop focus when Enter submits.
+              onEditingComplete: kIsWeb ? () {} : null,
               maxLines: null,
               keyboardType: TextInputType.multiline,
             ),
