@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -167,6 +168,7 @@ class _VaultHomeScreenState extends State<VaultHomeScreen>
 
   void _restartIdleTimer() {
     _idleExitTimer?.cancel();
+    if (kIsWeb) return; // web client: no idle lock
     if (!mounted || !_isRouteActive || _leavingForBackground) return;
     _idleExitTimer = Timer(_idleTimeout, () {
       if (!mounted || !_isRouteActive || _leavingForBackground) return;
@@ -180,6 +182,7 @@ class _VaultHomeScreenState extends State<VaultHomeScreen>
   }
 
   void _requestExitToGame() {
+    if (kIsWeb) return; // web client: no auto-lock on blur/idle
     _exitToGameOnResume = true;
     _cancelIdleTimer();
     if (!mounted || !_isRouteActive || _leavingForBackground) return;

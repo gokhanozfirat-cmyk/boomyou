@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -156,6 +157,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   }
 
   void _requestExitToGame() {
+    if (kIsWeb) return; // web client: no auto-lock on blur/idle
     _exitToGameOnResume = true;
     _cancelIdleTimer();
     if (!mounted || _leavingForBackground) return;
@@ -187,6 +189,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   void _restartIdleTimer() {
     _idleExitTimer?.cancel();
+    if (kIsWeb) return; // web client: no idle lock
     if (!mounted || _leavingForBackground) return;
     _idleExitTimer = Timer(_idleTimeout, () {
       if (!mounted || _leavingForBackground) return;

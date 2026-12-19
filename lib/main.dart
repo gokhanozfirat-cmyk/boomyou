@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
@@ -39,17 +40,17 @@ Future<void> main() async {
     debugPrint('$st');
   }
 
-  // Initialize default vault for the user
+  // Initialize default vault for the user (not on the messages-only web client)
   final vaultService = VaultService();
-  try {
+  if (!kIsWeb) try {
     await vaultService.initDefaultVault();
   } catch (e, st) {
     debugPrint('Default vault init failed: $e');
     debugPrint('$st');
   }
 
-  // Initialize push notifications & FCM token sync
-  try {
+  // Initialize push notifications & FCM token sync (mobile only)
+  if (!kIsWeb) try {
     await NotificationService().initialize();
   } catch (e, st) {
     debugPrint('NotificationService init failed: $e');
@@ -70,7 +71,7 @@ class _BoomYouAppState extends State<BoomYouApp> {
   @override
   Widget build(BuildContext context) {
     return MaterialApp.router(
-      title: 'BoomYou',
+      title: kIsWeb ? 'diger' : 'BoomYou',
       debugShowCheckedModeBanner: false,
       theme: buildAppTheme(),
       routerConfig: appRouter,
